@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import axios from "axios";
+import { signupUser, loginUser } from "../services/auth";
 import { useNavigate } from "react-router-dom";
 import { FaEye, FaEyeSlash } from "react-icons/fa";
 
@@ -23,9 +23,6 @@ const Auth = () => {
     setIsLoading(true);
 
     try {
-      const url = isLogin
-        ? "http://localhost:5001/api/auth/login"
-        : "http://localhost:5001/api/auth/signup";
       const payload = isLogin
         ? { email, password }
         : {
@@ -38,20 +35,21 @@ const Auth = () => {
             height: Number(height),
           };
 
-      const response = await axios.post(url, payload, { timeout: 10000 });
+      const result = isLogin ? await loginUser(payload) : await signupUser(payload);
 
-      // Save token and userId to localStorage
-      localStorage.setItem("token", response.data.token);
-      localStorage.setItem("userId", response.data.userId);
+      // Save token and userId to localStorage (to keep compatibility with existing logic)
+      localStorage.setItem("token", result.token);
+      localStorage.setItem("userId", result.userId);
 
-      // Log response for debugging
-      console.log("Auth Response:", response.data);
+      console.log("Auth Response:", result);
+
+      // Stop spinner immediately on success before navigation/state changes
+      setIsLoading(false);
 
       if (isLogin) {
-        // Redirect to /home after login
         navigate("/home");
       } else {
-        // After signup, switch to login form
+        // Switch to Login view on successful registration
         setIsLogin(true);
       }
 
@@ -65,11 +63,39 @@ const Auth = () => {
       setHeight("");
       setError("");
     } catch (err) {
-      const errorMessage = err.response?.data?.error || err.message;
-      setError(errorMessage || "Network error: Unable to connect.");
-      console.error("Auth Error:", errorMessage);
+      const mapAuthError = (e) => {
+        switch (e?.code) {
+          case "auth/configuration-not-found":
+            return "Email/Password sign-in is not enabled for this Firebase project. Enable it in Firebase Console → Authentication → Sign-in method.";
+          case "auth/operation-not-allowed":
+            return "The selected auth provider is disabled in Firebase. Enable it in Authentication settings.";
+          case "auth/invalid-email":
+            return "Please enter a valid email address.";
+          case "auth/weak-password":
+            return "Password must be at least 6 characters.";
+          case "auth/email-already-in-use":
+            return "This email is already registered. Try logging in instead.";
+          case "auth/invalid-credential":
+            return "Invalid credentials. Check your email and password and try again.";
+          case "auth/too-many-requests":
+            return "Too many attempts. Please wait a moment and try again.";
+          case "auth/network-request-failed":
+            return "Network error. Check your internet connection and try again.";
+          default:
+            return e?.message || "Authentication error";
+        }
+      };
+
+      console.error("Auth Error:", err?.code, err?.message);
+      // If the email is already registered during signup, switch to login form
+      if (!isLogin && err?.code === "auth/email-already-in-use") {
+        setIsLogin(true);
+      }
+      setError(mapAuthError(err));
+    } finally {
+      // Always stop the spinner even if an error occurs or a network request hangs
+      setIsLoading(false);
     }
-    setIsLoading(false);
   };
 
   return (

@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useLanguage } from './LanguageContext';
 import { Camera, List } from 'lucide-react';
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import axios from 'axios';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '../firebase';
+import { listDietPlans, addDietPlan } from '../services/diet';
 
 const MealPlanner = () => {
   const { language, translations } = useLanguage();
@@ -24,32 +26,40 @@ const MealPlanner = () => {
   const [userId, setUserId] = useState(localStorage.getItem('userId') || null);
   const [email, setEmail] = useState(localStorage.getItem('email') || null);
 
-  // Initialize Gemini API
+  // Initialize Gemini API (memoized) and warn via effect if missing
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-  if (!apiKey) {
-    console.error('VITE_GEMINI_API_KEY is not defined in .env');
-    setError(translations[language]?.apiKeyMissing || 'API key is missing. Please configure VITE_GEMINI_API_KEY in .env.');
-  }
-  const genAI = apiKey ? new GoogleGenerativeAI(apiKey) : null;
-  const model = genAI ? genAI.getGenerativeModel({ model: 'gemini-2.0-flash-001' }) : null;
+  const genAI = useMemo(() => (apiKey ? new GoogleGenerativeAI(apiKey) : null), [apiKey]);
+  const model = useMemo(() => (genAI ? genAI.getGenerativeModel({ model: 'gemini-2.0-flash-001' }) : null), [genAI]);
 
-  // Fetch saved meal plans from backend
   useEffect(() => {
-    const fetchMealPlans = async () => {
-      if (!userId || !email) {
-        setError(translations[language]?.loginRequired || '');
-        return;
-      }
+    if (!apiKey) {
+      console.error('VITE_GEMINI_API_KEY is not defined in .env');
+      setError(
+        translations[language]?.apiKeyMissing ||
+          'API key is missing. Please configure VITE_GEMINI_API_KEY in .env.'
+      );
+    }
+    // Clear error when key becomes available
+    if (apiKey) {
+      setError('');
+    }
+  }, [apiKey, language, translations]);
+
+  // Fetch saved meal plans from Firestore
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
       try {
-        const token = localStorage.getItem('token');
-        if (!token) throw new Error('No authentication token found');
-        const response = await axios.get('http://localhost:5001/api/diet/plans', {
-          headers: { 'x-auth-token': token },
-          timeout: 0 // Disable timeout to prevent "timeout exceeded" error
-        });
-        if (response.data.dietPlans.length > 0) {
-          setMealPlan(response.data.dietPlans[response.data.dietPlans.length - 1]);
-          const ingredients = response.data.dietPlans.reduce((acc, plan) => [
+        if (!firebaseUser) {
+          setError(translations[language]?.loginRequired || '');
+          return;
+        }
+        setUserId(firebaseUser.uid);
+        setEmail(firebaseUser.email || null);
+        const plans = await listDietPlans(firebaseUser.uid);
+        if (plans.length > 0) {
+          const lastPlan = plans[plans.length - 1];
+          setMealPlan(lastPlan);
+          const ingredients = plans.reduce((acc, plan) => [
             ...acc,
             ...(plan.breakfast?.ingredients || []),
             ...(plan.lunch?.ingredients || []),
@@ -57,14 +67,14 @@ const MealPlanner = () => {
           ], []);
           setGroceryList([...new Set(ingredients)]);
         }
-        console.log('Fetched Meal Plans:', response.data);
+        console.log('Fetched Meal Plans (Firestore):', plans);
       } catch (err) {
-        console.error('Error fetching meal plans:', err.response?.data || err.message);
+        console.error('Error fetching meal plans:', err);
         setError(translations[language]?.fetchError || 'Failed to fetch meal plans. Please try again.');
       }
-    };
-    fetchMealPlans();
-  }, [userId, email, language, translations]);
+    });
+    return () => unsub();
+  }, [language, translations]);
 
   // BMI and Calorie Calculation (using Mifflin-St Jeor for BMR)
   const calculateBMIAndCalories = () => {
@@ -169,18 +179,14 @@ const MealPlanner = () => {
 
       setIsLoading(false);
 
-      // Save to backend (non-blocking for UI)
+      // Save to Firestore (non-blocking for UI)
       try {
-        const token = localStorage.getItem('token');
-        if (!token) throw new Error('No authentication token found');
-        const response = await axios.post(
-          'http://localhost:5001/api/diet/add-plan',
-          { planName: `Meal Plan ${new Date().toLocaleDateString()}`, ...parsedPlan },
-          { headers: { 'x-auth-token': token }, timeout: 0 } // Disable timeout
-        );
-        console.log('Saved to Backend:', response.data);
+        if (!userId) throw new Error('No authenticated user');
+        const planName = `Meal Plan ${new Date().toLocaleDateString()}`;
+        await addDietPlan(userId, { planName, ...parsedPlan });
+        console.log('Saved Meal Plan to Firestore');
       } catch (err) {
-        console.error('Error saving meal plan:', err.response?.data || err.message);
+        console.error('Error saving meal plan:', err);
         setError(translations[language]?.saveError || '');
       }
     } catch (error) {
@@ -542,7 +548,7 @@ const MealPlanner = () => {
           </div>
         )}
       </div>
-      <style jsx>{`
+      <style>{`
         @keyframes fadeInUp {
           from { opacity: 0; transform: translateY(20px); }
           to { opacity: 1; transform: translateY(0); }

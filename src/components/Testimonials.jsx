@@ -5,12 +5,12 @@ const testimonials = [
   {
     name: 'Ali Khan',
     text: 'NutriTrack helped me lose 10kg with its easy-to-use calorie tracker!',
-    image: 'https://via.placeholder.com/50x50?text=Ali',
+    image: 'https://placehold.co/50x50?text=Ali',
   },
   {
     name: 'Sana Malik',
     text: 'The AI meal planner is a game-changer for my busy lifestyle.',
-    image: 'https://via.placeholder.com/50x50?text=Sana',
+    image: 'https://placehold.co/50x50?text=Sana',
   },
 ];
 
@@ -39,7 +39,7 @@ const Testimonials = () => {
                   alt={`Profile picture of ${testimonial.name}`}
                   className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover"
                   onError={(e) => {
-                    e.currentTarget.src = 'https://via.placeholder.com/50x50?text=User';
+                    e.currentTarget.src = '/logo.png';
                   }}
                 />
                 <h3

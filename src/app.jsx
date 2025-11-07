@@ -10,6 +10,7 @@ import Home from './components/Home';
 import TrackCalories from './components/TrackCalories';
 import MealPlanner from './components/MealPlanner';
 import ProgressHub from './components/ProgressHub';
+import Settings from './components/Settings';
 import Resources from './components/Resources';
 import FindSupport from './components/FindSupport';
 import KeyFeatures from './components/KeyFeatures';
@@ -77,7 +78,7 @@ const App = () => {
             alt="NutriTrack Logo"
             className="w-40 h-40 object-contain mb-4 animate-bounce-subtle"
             onError={(e) => {
-              e.target.src = 'https://via.placeholder.com/128x128?text=Logo+Not+Available';
+              e.target.src = 'https://placehold.co/128x128?text=Logo+Not+Available';
             }}
           />
           <div className="animate-spin-slow w-16 h-16 border-4 border-white border-t-transparent rounded-full mb-4"></div>
@@ -165,6 +166,24 @@ const App = () => {
               setShowHoursPopup={setShowHoursPopup}
             >
               <ProgressHub />
+            </ProtectedLayout>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <ProtectedLayout
+              isScrolled={isScrolled}
+              showNavOrderOptions={showNavOrderOptions}
+              setShowNavOrderOptions={setShowNavOrderOptions}
+              isMenuOpen={isMenuOpen}
+              setIsMenuOpen={setIsMenuOpen}
+              showHeroOrderOptions={showHeroOrderOptions}
+              setShowHeroOrderOptions={setShowHeroOrderOptions}
+              showHoursPopup={showHoursPopup}
+              setShowHoursPopup={setShowHoursPopup}
+            >
+              <Settings />
             </ProtectedLayout>
           }
         />

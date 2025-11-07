@@ -2,6 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { Search, Award, Edit2, Save } from 'lucide-react';
 import '../index.css'; // Fixed import (assumes index.css is in src)
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '../firebase';
+import { getTrackingData, updateTrackingData } from '../services/tracking';
 
 const TrackCalories = () => {
   const [userProfile, setUserProfile] = useState({
@@ -14,6 +17,7 @@ const TrackCalories = () => {
     goal: 'weight_loss',
     dailyCalorieTarget: 2000,
   });
+  const [uid, setUid] = useState(null);
   const [loggedMeals, setLoggedMeals] = useState([]);
   const [caloriesConsumed, setCaloriesConsumed] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
@@ -71,6 +75,40 @@ const TrackCalories = () => {
       healthAnalysis: 'Good mix of nutrients, focus on hydration.',
     },
   ];
+
+  // Load tracking data from Firestore on auth state
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      try {
+        if (!firebaseUser) {
+          setUid(null);
+          return;
+        }
+        setUid(firebaseUser.uid);
+        const data = await getTrackingData(firebaseUser.uid);
+        if (data) {
+          const profile = data.profile || {};
+          setUserProfile((prev) => ({
+            ...prev,
+            height: profile.height ?? prev.height,
+            weight: profile.weight ?? prev.weight,
+            age: profile.age ?? prev.age,
+            gender: profile.gender ?? prev.gender,
+            activityLevel: profile.activityLevel ?? prev.activityLevel,
+            goal: profile.goal ?? prev.goal,
+            dietaryRestrictions: profile.dietaryRestrictions ?? prev.dietaryRestrictions,
+          }));
+          setLoggedMeals(data.loggedMeals || []);
+          setCaloriesConsumed(data.caloriesConsumed || 0);
+          setPoints(data.points || 0);
+          setWeeklyData((data.weeklyData || []).map(d => ({ day: d.day, calories: d.calories })));
+        }
+      } catch (err) {
+        console.error('Failed to load tracking data:', err);
+      }
+    });
+    return () => unsub();
+  }, []);
 
   // Calculate daily calorie target
   useEffect(() => {
@@ -154,7 +192,7 @@ const TrackCalories = () => {
   };
 
   // Log meal and update points
-  const logMeal = (meal) => {
+  const logMeal = async (meal) => {
     if (!meal?.name || !meal?.calories) {
       setError('Invalid meal data. Please try again.');
       setTimeout(() => setError(null), 5000);
@@ -164,12 +202,10 @@ const TrackCalories = () => {
     setLoggedMeals(updatedMeals);
     const newConsumed = caloriesConsumed + meal.calories;
     setCaloriesConsumed(newConsumed);
+    let newPoints = points;
     if (meal.calories < 500) {
-      setPoints((prev) => {
-        const newPoints = prev + 10;
-        console.log(`Points increased to ${newPoints} for meal: ${meal.name}`);
-        return newPoints;
-      });
+      newPoints = points + 10;
+      setPoints(newPoints);
     }
     const today = new Date().toLocaleString('en-US', { weekday: 'short' });
     const updatedWeeklyData = weeklyData.map((day) =>
@@ -178,6 +214,20 @@ const TrackCalories = () => {
     setWeeklyData(updatedWeeklyData);
     setSuccessMessage(`Meal "${meal.name}" logged successfully!`);
     setTimeout(() => setSuccessMessage(null), 3000);
+
+    try {
+      if (uid) {
+        const firestoreWeekly = updatedWeeklyData.map(d => ({ day: d.day, calories: d.calories }));
+        await updateTrackingData(uid, {
+          loggedMeals: updatedMeals,
+          caloriesConsumed: newConsumed,
+          points: newPoints,
+          weeklyData: firestoreWeekly,
+        });
+      }
+    } catch (err) {
+      console.error('Failed to update tracking data:', err);
+    }
   };
 
   // Generate diet plan
@@ -249,7 +299,7 @@ const TrackCalories = () => {
   };
 
   // Save profile
-  const saveProfile = () => {
+  const saveProfile = async () => {
     const { height, weight, age } = userProfile;
     if (!height || !weight || !age) {
       setError('Please fill in height, weight, and age.');
@@ -259,6 +309,14 @@ const TrackCalories = () => {
     setSuccessMessage('Profile saved successfully!');
     setTimeout(() => setSuccessMessage(null), 3000);
     setIsEditingProfile(false);
+
+    try {
+      if (uid) {
+        await updateTrackingData(uid, { profile: userProfile });
+      }
+    } catch (err) {
+      console.error('Failed to save profile:', err);
+    }
   };
 
   // Add/remove dietary restrictions

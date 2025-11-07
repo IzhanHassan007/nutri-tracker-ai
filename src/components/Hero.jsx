@@ -114,10 +114,10 @@ const Hero = ({ showHeroOrderOptions, setShowHeroOrderOptions }) => {
                       src="https://images.unsplash.com/photo-1512621776951-a57141f2eefd?q=80&w=500&auto=format&fit=crop"
                       alt="Healthy Salad Bowl"
                       className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                      onError={(e) => {
-                        e.target.src = "https://via.placeholder.com/500x500?text=Image+Not+Available";
-                      }}
-                    />
+            onError={(e) => {
+              e.target.src = "https://placehold.co/500x500?text=Image+Not+Available";
+            }}
+          />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent"></div>
                   </div>
                 </div>

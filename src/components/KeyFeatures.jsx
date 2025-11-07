@@ -73,10 +73,10 @@ const KeyFeatures = () => {
                     alt={feature.name}
                     className="w-full h-full object-cover hover:scale-110 transition-transform duration-300"
                     loading="lazy"
-                    onError={(e) => {
-                      e.target.src = 'https://via.placeholder.com/300x200?text=Image+Not+Available';
-                    }}
-                  />
+            onError={(e) => {
+              e.target.src = 'https://placehold.co/300x200?text=Image+Not+Available';
+            }}
+          />
                 </div>
               </div>
             </button>

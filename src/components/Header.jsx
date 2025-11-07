@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Menu, X, Globe } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, NavLink } from 'react-router-dom';
 import { useLanguage } from './LanguageContext';
-import axios from 'axios';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '../firebase';
+import { getUserProfile, logoutUser } from '../services/auth';
 
 // Header component with language selection, user profile, and stylish design
 const Header = React.memo(({ isScrolled, showNavOrderOptions, setShowNavOrderOptions, isMenuOpen, setIsMenuOpen }) => {
@@ -29,21 +31,20 @@ const Header = React.memo(({ isScrolled, showNavOrderOptions, setShowNavOrderOpt
 
   // Fetch user profile on mount
   useEffect(() => {
-    const fetchUser = async () => {
+    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
       try {
-        const token = localStorage.getItem('token');
-        if (token) {
-          const response = await axios.get('http://localhost:5001/api/auth/profile', {
-            headers: { 'x-auth-token': token }
-          });
-          setUser(response.data);
+        if (firebaseUser) {
+          const profile = await getUserProfile(firebaseUser.uid);
+          setUser(profile || { name: firebaseUser.displayName, email: firebaseUser.email });
+        } else {
+          setUser(null);
         }
       } catch (err) {
         console.error('Fetch user error:', err);
         setUser(null);
       }
-    };
-    fetchUser();
+    });
+    return () => unsub();
   }, []);
 
   const handleNavOrderClick = useCallback((e) => {
@@ -57,7 +58,8 @@ const Header = React.memo(({ isScrolled, showNavOrderOptions, setShowNavOrderOpt
     setLanguage(lang);
   }, [setLanguage]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await logoutUser();
     localStorage.removeItem('token');
     localStorage.removeItem('userId');
     setUser(null);
@@ -92,6 +94,7 @@ const Header = React.memo(({ isScrolled, showNavOrderOptions, setShowNavOrderOpt
     { name: translations[language].planMeals || 'Meal Planner', href: '/meal-planner' },
     { name: translations[language].trackCalories || 'Track Calories', href: '/track-calories' },
     { name: translations[language].progressHub || 'Progress Hub', href: '/progress-hub' },
+    { name: 'Settings', href: '/settings' },
     { name: translations[language].resources || 'Resources', href: '/resources' },
   ];
 
@@ -122,14 +125,19 @@ const Header = React.memo(({ isScrolled, showNavOrderOptions, setShowNavOrderOpt
 
           <div className="hidden md:flex items-center space-x-4">
             {menuItems.map((item) => (
-              <button
+              <NavLink
                 key={item.name}
-                onClick={() => navigate(item.href)}
-                className={`font-semibold transition-colors animate-slideInUp ${isScrolled ? 'text-gray-700 hover:text-emerald-500' : 'text-white hover:text-orange-300'}`}
+                to={item.href}
+                onClick={() => {
+                  // Ensure any open overlays are closed when navigating
+                  setShowNavOrderOptions(false);
+                  setShowProfileDropdown(false);
+                }}
+                className={({ isActive }) => `${isActive ? 'underline decoration-2 underline-offset-4' : ''} font-semibold transition-colors animate-slideInUp ${isScrolled ? 'text-gray-700 hover:text-emerald-500' : 'text-white hover:text-orange-300'}`}
                 aria-label={`Navigate to ${item.name}`}
               >
                 {item.name}
-              </button>
+              </NavLink>
             ))}
             <div className="relative">
               <button
@@ -309,7 +317,7 @@ const Header = React.memo(({ isScrolled, showNavOrderOptions, setShowNavOrderOpt
                 className="w-full h-full object-cover hover:scale-110 transition-transform duration-500"
                 loading="lazy"
                 onError={(e) => {
-                  e.target.src = 'https://via.placeholder.com/400x400?text=Image+Not+Available';
+                  e.target.src = 'https://placehold.co/400x400?text=Image+Not+Available';
                 }}
               />
               <div className="absolute -top-10 -left-10 w-16 h-16 animate-orbit-1">
@@ -320,7 +328,7 @@ const Header = React.memo(({ isScrolled, showNavOrderOptions, setShowNavOrderOpt
                     className="w-full h-full object-cover"
                     loading="lazy"
                     onError={(e) => {
-                      e.target.src = 'https://via.placeholder.com/150x150?text=Image+Not+Available';
+                      e.target.src = 'https://placehold.co/150x150?text=Image+Not+Available';
                     }}
                   />
                 </div>
@@ -333,7 +341,7 @@ const Header = React.memo(({ isScrolled, showNavOrderOptions, setShowNavOrderOpt
                     className="w-full h-full object-cover"
                     loading="lazy"
                     onError={(e) => {
-                      e.target.src = 'https://via.placeholder.com/150x150?text=Image+Not+Available';
+                      e.target.src = 'https://placehold.co/150x150?text=Image+Not+Available';
                     }}
                   />
                 </div>
@@ -346,7 +354,7 @@ const Header = React.memo(({ isScrolled, showNavOrderOptions, setShowNavOrderOpt
                     className="w-full h-full object-cover"
                     loading="lazy"
                     onError={(e) => {
-                      e.target.src = 'https://via.placeholder.com/150x150?text=Image+Not+Available';
+                      e.target.src = 'https://placehold.co/150x150?text=Image+Not+Available';
                     }}
                   />
                 </div>
@@ -359,7 +367,7 @@ const Header = React.memo(({ isScrolled, showNavOrderOptions, setShowNavOrderOpt
                     className="w-full h-full object-cover"
                     loading="lazy"
                     onError={(e) => {
-                      e.target.src = 'https://via.placeholder.com/150x150?text=Image+Not+Available';
+                      e.target.src = 'https://placehold.co/150x150?text=Image+Not+Available';
                     }}
                   />
                 </div>
@@ -372,17 +380,20 @@ const Header = React.memo(({ isScrolled, showNavOrderOptions, setShowNavOrderOpt
           <div className="md:hidden bg-white/95 backdrop-blur-md border-t shadow-lg z-50 animate-slideInUp overflow-y-auto max-h-[80vh]">
             <div className="px-4 py-4 space-y-2">
               {menuItems.map((item) => (
-                <button
+                <NavLink
                   key={item.name}
+                  to={item.href}
                   onClick={() => {
-                    navigate(item.href);
+                    // Close mobile menu and overlays after navigating
                     setIsMenuOpen(false);
+                    setShowNavOrderOptions(false);
+                    setShowProfileDropdown(false);
                   }}
-                  className="block w-full text-left px-4 py-3 text-gray-800 font-semibold hover:bg-orange-100 rounded-lg transition-all duration-300 animate-slideInUp"
+                  className={({ isActive }) => `${isActive ? 'bg-orange-100' : ''} block w-full text-left px-4 py-3 text-gray-800 font-semibold hover:bg-orange-100 rounded-lg transition-all duration-300 animate-slideInUp`}
                   aria-label={`Navigate to ${item.name}`}
                 >
                   {item.name}
-                </button>
+                </NavLink>
               ))}
               <div className="relative">
                 <button
@@ -504,7 +515,7 @@ const Header = React.memo(({ isScrolled, showNavOrderOptions, setShowNavOrderOpt
         )}
       </div>
 
-      <style jsx>{`
+      <style>{`
         @keyframes fadeIn {
           from { opacity: 0; }
           to { opacity: 1; }
