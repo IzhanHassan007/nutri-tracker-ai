@@ -1,6 +1,6 @@
-import React, { useState } from "react";
-import { signupUser, loginUser } from "../services/auth";
-import { useNavigate } from "react-router-dom";
+import React, { useState, useEffect } from "react";
+import { signupUser, loginUser, logoutUser } from "../services/auth";
+import { useNavigate, useLocation } from "react-router-dom";
 import { FaEye, FaEyeSlash } from "react-icons/fa";
 
 const Auth = () => {
@@ -15,7 +15,16 @@ const Auth = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [success, setSuccess] = useState("");
   const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    if (location.state && location.state.success) {
+      setSuccess(location.state.success);
+      setTimeout(() => setSuccess(""), 4000);
+    }
+  }, [location.state]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -35,7 +44,13 @@ const Auth = () => {
             height: Number(height),
           };
 
-      const result = isLogin ? await loginUser(payload) : await signupUser(payload);
+      const withTimeout = (p, ms) => new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject({ code: "auth/network-timeout", message: "Request timed out" }), ms);
+        p.then((v) => { clearTimeout(t); resolve(v); }).catch((e) => { clearTimeout(t); reject(e); });
+      });
+      const result = isLogin
+        ? await withTimeout(loginUser(payload), 12000)
+        : await withTimeout(signupUser(payload), 12000);
 
       // Save token and userId to localStorage (to keep compatibility with existing logic)
       localStorage.setItem("token", result.token);
@@ -49,8 +64,13 @@ const Auth = () => {
       if (isLogin) {
         navigate("/home");
       } else {
-        // Switch to Login view on successful registration
+        try {
+          await logoutUser();
+        } catch {}
+        localStorage.removeItem("token");
+        localStorage.removeItem("userId");
         setIsLogin(true);
+        navigate("/", { state: { success: "Account created! Please login" } });
       }
 
       // Reset form fields
@@ -81,6 +101,8 @@ const Auth = () => {
             return "Too many attempts. Please wait a moment and try again.";
           case "auth/network-request-failed":
             return "Network error. Check your internet connection and try again.";
+          case "auth/network-timeout":
+            return "Request timed out. Please try again.";
           default:
             return e?.message || "Authentication error";
         }
@@ -100,6 +122,11 @@ const Auth = () => {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-tr from-black via-gray-900 to-black">
+      {success && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 bg-emerald-600 text-white px-4 py-2 rounded-lg shadow-lg">
+          {success}
+        </div>
+      )}
       <div className="relative p-[2px] rounded-2xl w-96 overflow-hidden">
         <div className="absolute inset-0 animate-spin-slow bg-[conic-gradient(from_0deg,#ff00ff,#00ffff,#ff00ff)]"></div>
         <div className="relative bg-black/90 backdrop-blur-xl rounded-2xl p-8 z-10">
